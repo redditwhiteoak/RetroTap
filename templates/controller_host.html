@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RetroTap · Pair phone controllers</title>
+<link rel="stylesheet" href="/static/style.css">
+<style>
+body{margin:0;padding:24px;background:#080b16;color:#eef3ff;font:16px system-ui,sans-serif}
+main{max-width:820px;margin:auto}
+h1{margin-bottom:8px}
+.panel{border:1px solid #34405c;background:#141b2e;border-radius:22px;padding:24px;margin:18px 0}
+button,.link{background:#4bb7ff;color:#041025;border:0;border-radius:12px;padding:13px 19px;font-size:1rem;font-weight:750;cursor:pointer}
+button:disabled{opacity:.45;cursor:default}
+.secondary{background:#283651;color:white}
+.actions{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+.pair{display:grid;grid-template-columns:290px 1fr;align-items:center;gap:28px}
+#qr{width:290px;max-width:100%;background:white;border-radius:15px;padding:12px}
+#qr svg{display:block;width:100%;height:auto}
+.pin{font-size:clamp(40px,7vw,68px);font-weight:900;letter-spacing:.12em;font-variant-numeric:tabular-nums;margin:10px 0}
+.hint{color:#afbeda;line-height:1.5}
+a{color:#94d5ff}
+#msg{color:#f3cc7a;min-height:1.5em}
+#players{padding-left:22px}
+@media(max-width:640px){.pair{grid-template-columns:1fr}.panel{padding:16px}#qr{margin:auto}.pin{text-align:center}}
+</style>
+</head>
+<body><main>
+<p><a href="/">← RetroTap library</a></p>
+<h1>Use a phone as a game controller</h1>
+<p class="hint">Start a game on the PC, then scan this QR code using another phone. Both devices must be on the same private Wi-Fi network. Each phone becomes its own Xbox-style controller for Player 1–4.</p>
+<div class="panel">
+ <div class="actions"><button id="start" type="button">Create controller session</button>
+ <button id="end" class="secondary" type="button" hidden>End session &amp; release controllers</button></div>
+ <p id="msg" role="status"></p>
+ <div id="pair" class="pair" hidden>
+  <div id="qr" aria-label="Controller pairing QR code"></div>
+  <div>
+   <div class="hint">1. Scan the QR code with each player's phone.</div>
+   <div class="hint">2. Enter this six-digit PIN on the phone:</div>
+   <div class="pin" id="pin"></div>
+   <div class="hint">3. The phone becomes a virtual Xbox gamepad on this PC.</div>
+   <p><a id="join" href="#" target="_blank" rel="noopener">Open pairing link manually</a></p>
+   <h2>Connected players</h2><ol id="players"></ol>
+  </div>
+ </div>
+</div>
+<p class="hint">The phone browser controls the game running on the PC; it does not stream its picture. Virtual controller support requires the optional <code>vgamepad</code> package and ViGEmBus driver on Windows. The controller session expires after eight hours.</p>
+</main>
+<script src="/static/controller_qr.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+const storageKey='retrotap-controller-host';
+let session=null, pollBusy=false;
+async function post(url,data){
+ const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
+ const j=await r.json();if(!r.ok)throw Error(j.error||'Connection failed');return j;
+}
+function paint(){
+ const active=!!session;
+ $('start').hidden=active;$('end').hidden=!active;$('pair').hidden=!active;
+ if(!active)return;
+ $('pin').textContent=session.pin;
+ $('join').href=session.url;
+ $('qr').innerHTML=HCSQR.svg(session.url,260);
+}
+$('start').onclick=async()=>{
+ $('start').disabled=true;$('msg').textContent='Creating controller session…';
+ try{
+  session=await post('/api/controllers/sessions',{});
+  sessionStorage.setItem(storageKey,JSON.stringify(session));
+  paint();$('msg').textContent='Ready. Scan with another phone.';
+ }catch(e){$('msg').textContent=e.message}
+ finally{$('start').disabled=false}
+};
+$('end').onclick=async()=>{
+ try{await post('/api/controllers/'+session.id+'/end',{host_token:session.host_token})}
+ catch(e){$('msg').textContent=e.message;return}
+ session=null;sessionStorage.removeItem(storageKey);paint();$('players').replaceChildren();
+ $('msg').textContent='Session ended. All virtual buttons released.';
+};
+async function poll(){
+ if(!session||pollBusy)return;
+ pollBusy=true;
+ try{
+  const d=await post('/api/controllers/'+session.id+'/status',{host_token:session.host_token});
+  $('players').replaceChildren();
+  for(const player of d.players){
+   const li=document.createElement('li');
+   li.textContent='Player '+player.number+(player.connected?' · connected':' · away');
+   $('players').append(li);
+  }
+  if(!d.players.length){const li=document.createElement('li');li.textContent='Waiting for phones…';$('players').append(li)}
+ }catch(e){
+  $('msg').textContent=e.message;
+  if(e.message.includes('unavailable')){session=null;sessionStorage.removeItem(storageKey);paint()}
+ }finally{pollBusy=false}
+}
+try{const saved=JSON.parse(sessionStorage.getItem(storageKey)||'null');if(saved?.id&&saved?.host_token&&saved?.pin&&saved?.url)session=saved}catch(e){}
+paint();poll();setInterval(poll,1800);
+</script></body></html>
