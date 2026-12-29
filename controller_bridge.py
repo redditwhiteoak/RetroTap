@@ -234,7 +234,7 @@ def controller_join(sid):
             return jsonify(error=str(exc)), 503
         token = secrets.token_urlsafe(32)
         session["players"][slot] = {"token": token, "pad": pad, "module": module,
-                                    "buttons": frozenset(), "last_seen": now}
+                                    "buttons": frozenset(), "last_seen": now, "last_seq": -1}
     return jsonify(player=slot, token=token)
 
 
@@ -267,16 +267,22 @@ def controller_input(sid):
         if a in held and b in held:
             held.discard(a)
             held.discard(b)
+    seq = data.get("seq")
+    if not isinstance(seq, int) or isinstance(seq, bool) or seq < 0 or seq > 2**53 - 1:
+        return jsonify(error="Invalid input sequence"), 400
     with _lock:
         player = _authorized_player(sid, data)
         if not player:
             return jsonify(error="Pairing expired; reconnect with the host PIN"), 403
+        if seq <= player["last_seq"]:
+            return jsonify(ok=True, stale=True)
         try:
             if frozenset(held) != player["buttons"]:
                 _apply(player, held)
         except Exception as exc:
             _neutral(player)
             return jsonify(error=f"Virtual controller disconnected: {type(exc).__name__}"), 503
+        player["last_seq"] = seq
         player["last_seen"] = time.monotonic()
     return jsonify(ok=True)
 
