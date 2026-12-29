@@ -64,6 +64,9 @@ from cache_db import (
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 
+from controller_bridge import controller_bp
+app.register_blueprint(controller_bp)
+
 @app.context_processor
 def inject_logging_state():
     enabled = logging_enabled()
@@ -323,6 +326,7 @@ def retro_nav_html():
             <a href="/genres">Genres</a>
             <a href="/random">Random Game</a>
             <a href="/settings">Settings</a>
+            <a href="/controllers">Phone Controllers</a>
             <a href="/status">Server Status</a>
             <a href="/toggle-logging?next=/status">{logging_label} ({logging_state})</a>
             <a href="/debug-log">View Debug Log</a>
