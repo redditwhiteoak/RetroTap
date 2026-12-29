@@ -108,8 +108,8 @@ def _expire(now):
             if idle > DISCONNECT_TIMEOUT:
                 _neutral(player)
                 del session["players"][slot]
-    for address, (count, until) in list(_failures.items()):
-        if until + 60 < now:
+    for address, (_count, last_attempt, _locked_until) in list(_failures.items()):
+        if now - last_attempt > 120:
             del _failures[address]
 
 
@@ -217,12 +217,14 @@ def controller_join(sid):
         session = _get_session(sid)
         if not session:
             return jsonify(error="Session unavailable or expired"), 404
-        count, locked_until = _failures.get((sid, ip), (0, 0))
+        count, last_attempt, locked_until = _failures.get((sid, ip), (0, 0, 0))
         if now < locked_until:
             return jsonify(error="Too many PIN attempts. Try again later."), 429
+        if now - last_attempt > 60:
+            count = 0
         if not isinstance(data.get("pin"), str) or not secrets.compare_digest(data["pin"], session["pin"]):
             count += 1
-            _failures[(sid, ip)] = (count, now + 60 if count >= 6 else 0)
+            _failures[(sid, ip)] = (count, now, now + 60 if count >= 6 else 0)
             return jsonify(error="Incorrect six-digit PIN"), 403
         _failures.pop((sid, ip), None)
         slot = next((n for n in range(1, MAX_PLAYERS + 1) if n not in session["players"]), None)
