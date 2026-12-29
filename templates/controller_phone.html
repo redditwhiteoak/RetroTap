@@ -78,7 +78,7 @@ small{color:#95a8c3}
 const sid={{ session_id|tojson }};
 const storeKey='retrotap-phone-'+sid;
 const $=id=>document.getElementById(id);
-let auth=null, pressMap=new Map(), sequence=0, sending=false, queued=false, connected=false;
+let auth=null, pressMap=new Map(), sequence=Date.now()*100, sending=false, queued=false, connected=false;
 async function post(path,data,keepalive=false){
  const r=await fetch('/api/controllers/'+sid+'/'+path,{method:'POST',credentials:'same-origin',
   headers:{'Content-Type':'application/json'},body:JSON.stringify(data),keepalive});
@@ -100,7 +100,7 @@ async function send(){
  sending=true;
  do{
   queued=false;
-  const state={token:auth.token,buttons:[...new Set(pressMap.values())],seq:++sequence};
+  const state={token:auth.token,buttons:[...new Set(pressMap.values())],seq:(sequence=Math.max(sequence+1,Date.now()*100))};
   try{
    await post('input',state);
    $('status').textContent='Player '+auth.player+' · connected';
