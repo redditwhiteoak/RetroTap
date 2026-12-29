@@ -364,6 +364,7 @@
                 </div>
 
                 <div class="actions">
+                    <a href="/controllers" class="btn-secondary">🎮 Pair Phone Controller (QR)</a>
 
                     <a
                         href="{{ url_for('toggle_favorite_route', game_id=game_id) }}?return={{ url_for('game_choice', game_id=game_id) }}{% if region_query %}%3F{{ region_query|urlencode }}{% endif %}"
