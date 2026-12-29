@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+<title>RetroTap · Phone Gamepad</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}
+body{margin:0;background:#08101d;color:#e8f1ff;font:16px system-ui, sans-serif;overscroll-behavior:none}
+main{max-width:920px;margin:0 auto;padding:12px 18px}
+h1{font-size:21px;margin:6px 0 8px}
+p{color:#afc1d8}input{font:inherit}
+#pair{max-width:480px;margin:8vh auto;padding:24px;background:#16243d;border-radius:22px}
+#pin{display:block;width:100%;font-size:30px;text-align:center;letter-spacing:.18em;padding:12px;background:#090f1d;border:1px solid #8293ae;border-radius:12px;color:white}
+#pairbutton{display:block;margin-top:14px;width:100%;padding:15px;border:0;border-radius:12px;background:#61caff;color:#071525;font:700 19px system-ui}
+#error{color:#ffb5ad;min-height:1.5em}
+#pad[hidden],#pair[hidden]{display:none}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#status{font-size:14px;color:#86dba5}
+#disconnect{border:1px solid #60718d;background:#273850;color:white;border-radius:10px;padding:10px 13px}
+.gamepad{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:18px;min-height:360px;margin-top:10px}
+.cluster{position:relative;width:min(45vw,280px);height:min(45vw,280px);min-width:145px;min-height:145px;margin:auto;touch-action:none}
+.key{position:absolute;display:flex;align-items:center;justify-content:center;width:30%;height:30%;border-radius:15px;border:2px solid #697eaa;background:linear-gradient(#384968,#172941);color:#fff;font:800 clamp(15px,4vw,26px) system-ui;box-shadow:0 5px 0 #081325;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.key.down{background:#58b8ff;color:#051226;border-color:#85dcff;box-shadow:0 2px 0 #081325;transform:translateY(3px)}
+.dpad [data-key=up]{left:35%;top:4%}
+.dpad [data-key=left]{left:4%;top:35%}
+.dpad [data-key=right]{right:4%;top:35%}
+.dpad [data-key=down]{left:35%;bottom:4%}
+.face [data-key=x]{left:4%;top:35%}
+.face [data-key=y]{left:35%;top:4%}
+.face [data-key=b]{right:4%;top:35%}
+.face [data-key=a]{left:35%;bottom:4%}
+.face [data-key=a]{border-color:#71de83}.face [data-key=b]{border-color:#f48c8c}
+.face [data-key=x]{border-color:#7bbdff}.face [data-key=y]{border-color:#f7de77}
+.middle,.shoulders{display:flex;justify-content:center;gap:14px;align-items:center}
+.middle .key,.shoulders .key{position:relative;width:auto;height:auto;min-width:78px;min-height:47px;padding:8px 16px;font-size:15px}
+.shoulders{justify-content:space-between;max-width:760px;margin:10px auto 0}
+.middle{margin:12px auto}
+small{color:#95a8c3}
+@media(max-width:700px) and (orientation:landscape){
+ main{max-width:none;padding:3px 15px}h1{display:none}
+ .gamepad{min-height:0;margin-top:-9px}
+ .cluster{width:min(37vh,33vw);height:min(37vh,33vw)}
+ .shoulders{margin:4px auto 0}
+ .middle{margin:0}
+}
+@media(max-width:390px){main{padding:8px}.gamepad{gap:6px}.shoulders{gap:4px}}
+</style>
+</head>
+<body><main>
+<section id="pair">
+<h1>RetroTap phone controller</h1>
+<p>Enter the six-digit PIN displayed on the PC or TV. Both devices must use the same Wi-Fi network.</p>
+<form id="pairform"><input id="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000" required aria-label="Six-digit controller PIN">
+<button id="pairbutton">Connect controller</button></form>
+<p id="error" role="alert"></p>
+</section>
+<section id="pad" hidden>
+<header><div><h1>RetroTap Gamepad</h1><div id="status" role="status">Connected</div></div>
+<button id="disconnect">Disconnect</button></header>
+<div class="shoulders"><button class="key" data-key="lb">LB</button><button class="key" data-key="rb">RB</button></div>
+<div class="gamepad">
+ <div class="cluster dpad" aria-label="Directional pad">
+ <button class="key" data-key="up" aria-label="Up">▲</button>
+ <button class="key" data-key="left" aria-label="Left">◀</button>
+ <button class="key" data-key="right" aria-label="Right">▶</button>
+ <button class="key" data-key="down" aria-label="Down">▼</button>
+ </div>
+ <div class="cluster face" aria-label="Face buttons">
+ <button class="key" data-key="x">X</button><button class="key" data-key="y">Y</button>
+ <button class="key" data-key="b">B</button><button class="key" data-key="a">A</button>
+ </div>
+</div>
+<div class="middle"><button class="key" data-key="back">Select</button><button class="key" data-key="start">Start</button></div>
+<p style="text-align:center"><small>Keep this page open. Screen rotation is supported. Buttons release automatically if the connection drops.</small></p>
+</section>
+</main>
+<script>
+const sid={{ session_id|tojson }};
+const storeKey='retrotap-phone-'+sid;
+const $=id=>document.getElementById(id);
+let auth=null, pressMap=new Map(), sequence=0, sending=false, queued=false, connected=false;
+async function post(path,data,keepalive=false){
+ const r=await fetch('/api/controllers/'+sid+'/'+path,{method:'POST',credentials:'same-origin',
+  headers:{'Content-Type':'application/json'},body:JSON.stringify(data),keepalive});
+ const j=await r.json();if(!r.ok)throw Error(j.error||'Connection failed');return j;
+}
+function showPad(){
+ $('pair').hidden=true;$('pad').hidden=false;connected=true;
+ $('status').textContent='Player '+auth.player+' · connected';$('error').textContent='';
+}
+function showPair(message){
+ connected=false;auth=null;sessionStorage.removeItem(storeKey);
+ $('pad').hidden=true;$('pair').hidden=false;pressMap.clear();
+ document.querySelectorAll('.key').forEach(b=>b.classList.remove('down'));
+ if(message)$('error').textContent=message;
+}
+async function send(){
+ if(!auth||!connected)return;
+ if(sending){queued=true;return}
+ sending=true;
+ do{
+  queued=false;
+  const state={token:auth.token,buttons:[...new Set(pressMap.values())],seq:++sequence};
+  try{
+   await post('input',state);
+   $('status').textContent='Player '+auth.player+' · connected';
+  }catch(e){
+   $('status').textContent='Connection issue: '+e.message;
+   if(e.message.includes('Pairing expired')||e.message.includes('Session unavailable')){
+    showPair('Connection expired. Enter the current host PIN to reconnect.');
+    break;
+   }
+  }
+ }while(queued&&auth&&connected);
+ sending=false;
+}
+function refreshKeys(){
+ const held=new Set(pressMap.values());
+ document.querySelectorAll('.key[data-key]').forEach(b=>b.classList.toggle('down',held.has(b.dataset.key)));
+ send();
+}
+for(const button of document.querySelectorAll('.key[data-key]')){
+ button.addEventListener('contextmenu',e=>e.preventDefault());
+ button.addEventListener('pointerdown',e=>{
+  if(!connected)return;e.preventDefault();
+  try{button.setPointerCapture(e.pointerId)}catch(_){}
+  pressMap.set(e.pointerId,button.dataset.key);refreshKeys();
+ });
+ const release=e=>{if(!pressMap.has(e.pointerId))return;e.preventDefault();pressMap.delete(e.pointerId);refreshKeys()};
+ button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);
+ button.addEventListener('lostpointercapture',release);
+}
+function clearHeld(){
+ if(!pressMap.size)return;pressMap.clear();refreshKeys();
+}
+window.addEventListener('blur',clearHeld);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)clearHeld()});
+window.addEventListener('pagehide',()=>{
+ if(!auth)return;
+ navigator.sendBeacon('/api/controllers/'+sid+'/input',
+  new Blob([JSON.stringify({token:auth.token,buttons:[],seq:++sequence})],{type:'application/json'}));
+});
+$('pairform').onsubmit=async e=>{
+ e.preventDefault();$('pairbutton').disabled=true;$('error').textContent='Connecting…';
+ try{
+  const d=await post('join',{pin:$('pin').value.trim()});
+  auth=d;sessionStorage.setItem(storeKey,JSON.stringify(d));$('pin').value='';showPad();send();
+ }catch(e){$('error').textContent=e.message}
+ finally{$('pairbutton').disabled=false}
+};
+$('disconnect').onclick=async()=>{
+ clearHeld();
+ if(auth){try{await post('leave',{token:auth.token})}catch(_){}}
+ showPair('Disconnected. Enter the PIN to join again.');
+};
+setInterval(()=>{if(connected)send()},180);
+try{const saved=JSON.parse(sessionStorage.getItem(storeKey)||'null');if(saved?.token&&saved?.player)auth=saved}catch(_){}
+if(auth){showPad();send()}
+</script></body></html>
