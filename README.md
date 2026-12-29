@@ -8,6 +8,7 @@ RetroTap is a local-network LaunchBox companion app for launching games from a b
 
 - **LaunchBox library browser**: Browse platforms, genres, favorites, and recent plays.
 - **PC game launching**: Start LaunchBox/RetroArch games from a web page.
+- **QR phone controllers (optional)**: Show a QR code and six-digit PIN, then use up to four phones as Xbox-style gamepads for games running on the PC. Requires optional Windows virtual gamepad support; see [Controller setup](docs/PHONE_CONTROLLER.md).
 - **Phone play support**: Generate MacroDroid URLs that can open RetroArch on Android with the selected core and ROM path.
 - **NFC-friendly URLs**: Write a game URL to an NFC tag and open the RetroTap choice page after scanning.
 - **ROM download button**: Download the ROM from the local web UI when enabled.
